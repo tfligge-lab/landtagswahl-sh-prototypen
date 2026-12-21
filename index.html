@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stimmenverteilung · Landtagswahl Schleswig-Holstein 2022</title>
+  <title>Stimmenverteilung – Landtagswahl Schleswig-Holstein 2022</title>
   <style>:root {
   color-scheme: light;
   font-family: Arial, Helvetica, sans-serif;
@@ -115,7 +115,7 @@ function renderChart(node, width, accessibleId = "election-chart") {
   const plotHeight = compact ? 8 * 49 : 280;
   const plotBottom = plotTop + plotHeight;
   const height = plotBottom + (compact ? 96 : 115);
-  const subtitle = `${electionData.stimmenart} · ${electionData.status}`;
+  const subtitle = `${electionData.stimmenart}, ${electionData.status.toLowerCase()}`;
   const svg = d3.select(node).selectAll("svg").data([null]).join("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`)
@@ -138,11 +138,11 @@ function renderChart(node, width, accessibleId = "election-chart") {
 
   label(svg, "Landtagswahl 2022", side, 32, { size: compact ? 25 : 31, weight: 700 });
   if (compact) {
-    label(svg, `Schleswig-Holstein · ${electionData.stimmenart}`, side, 52, { size: 13, fill: colors.muted });
+    label(svg, `Schleswig-Holstein, ${electionData.stimmenart}`, side, 52, { size: 13, fill: colors.muted });
     label(svg, electionData.status, side, 69, { size: 12, fill: colors.muted });
     label(svg, `Wahlbeteiligung: ${percentage(electionData.wahlbeteiligung)}`, side, 87, { size: 13, weight: 600 });
   } else {
-    label(svg, `Schleswig-Holstein · ${subtitle}`, side, 58, { size: 16, fill: colors.muted });
+    label(svg, `Schleswig-Holstein, ${subtitle}`, side, 58, { size: 16, fill: colors.muted });
     label(svg, `Wahlbeteiligung: ${percentage(electionData.wahlbeteiligung)}`, side, 83, { size: 15, weight: 600 });
   }
   const legend = svg.append("g").attr("transform", `translate(${side}, 100)`);
@@ -165,17 +165,17 @@ function renderChart(node, width, accessibleId = "election-chart") {
   const sourceY = compact ? plotBottom + 44 : plotBottom + 90;
   if (compact) {
     label(svg, "Quelle: Statistikamt Nord, amtliche Endergebnisse", side, sourceY, { size: 10, fill: colors.muted });
-    label(svg, "2017 und 2022 · Sonstige: übrige Parteien", side, sourceY + 14, { size: 10, fill: colors.muted });
+    label(svg, "2017 und 2022. Sonstige: übrige Parteien", side, sourceY + 14, { size: 10, fill: colors.muted });
     label(svg, "Änderung aus ungerundeten Anteilen", side, sourceY + 28, { size: 10, fill: colors.muted });
   } else {
     label(svg, "Quelle: Statistikamt Nord, amtliche Endergebnisse 2017 und 2022", side, sourceY, { size: 12, fill: colors.muted });
-    label(svg, "Sonstige: übrige Parteien · Änderung aus ungerundeten Anteilen", side, sourceY + 17, { size: 12, fill: colors.muted });
+    label(svg, "Sonstige: übrige Parteien. Änderung aus ungerundeten Anteilen.", side, sourceY + 17, { size: 12, fill: colors.muted });
   }
   return svg.node();
 }
 
 function titleFor(group) {
-  group.append("title").text(d => `${d.partei}: 2017 ${percentage(d.anzeige_2017)} · 2022 ${percentage(d.anzeige_2022)} · ${signed(d.anzeige_pp)} Prozentpunkte`);
+  group.append("title").text(d => `${d.partei}: 2017 ${percentage(d.anzeige_2017)}, 2022 ${percentage(d.anzeige_2022)}, ${signed(d.anzeige_pp)} Prozentpunkte`);
 }
 
 function renderColumns(svg, { width, side, plotTop, plotBottom, maxShare }) {
