@@ -46,11 +46,69 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #275a80; outlin
   .chart-card { border: 0; padding: 0; max-width: none; }
   .actions { display: none; }
 }
+
+/* Interactive highlights and details are confined to the browser chart. */
+.party-group { cursor: pointer; transition: opacity 160ms ease; outline: none; }
+.party-hit { fill: transparent; stroke: transparent; stroke-width: 1.5; }
+.party-group.is-active .party-hit { fill: #edf2f5; fill-opacity: .65; stroke: #b6c8d3; }
+.party-group.is-muted { opacity: .48; }
+.party-group:focus-visible .party-hit { stroke: #275a80; stroke-width: 2; }
+.interaction-hint { font-size: .79rem; color: #576167; margin: 0 0 4px; padding: 0 2px; }
+.party-tooltip {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  width: min(278px, calc(100vw - 24px));
+  padding: 13px 15px 11px;
+  background: #fff;
+  border: 1px solid #dfe4e5;
+  border-top: 4px solid var(--party-color, #30353a);
+  border-radius: 8px;
+  box-shadow: 0 8px 26px #142b4026, 0 2px 6px #142b401a;
+  color: #24292c;
+  font-variant-numeric: tabular-nums;
+  animation: tooltip-appear 140ms ease-out;
+}
+.party-tooltip[hidden] { display: none; }
+.tooltip-heading { font-size: 1.08rem; font-weight: 700; margin-bottom: 9px; }
+.tooltip-row { display: grid; grid-template-columns: 58px auto 1fr; gap: 7px; align-items: baseline; padding: 6px 0; }
+.tooltip-year { font-size: .8rem; color: #576167; display: inline-flex; align-items: center; gap: 5px; }
+.tooltip-year::before { content: ""; width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.current-year::before { background: var(--party-color); }
+.previous-year::before { background: var(--previous-color); outline: 1px solid #adb9bd; outline-offset: -1px; }
+.tooltip-row strong { text-align: right; font-size: .93rem; white-space: nowrap; }
+.tooltip-row > span:last-child { text-align: right; color: #576167; font-size: .77rem; white-space: nowrap; }
+.tooltip-change { margin-top: 7px; padding-top: 9px; border-top: 1px solid #dfe4e5; font-size: .81rem; font-weight: 600; }
+@keyframes tooltip-appear { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .party-group { transition: none; }
+  .party-tooltip { animation: none; }
+}
+@media print {
+  .party-tooltip, .interaction-hint { display: none !important; }
+  .party-group.is-muted { opacity: 1; }
+  .party-group.is-active .party-hit, .party-group:focus-visible .party-hit { fill: transparent; stroke: transparent; }
+}
 </style>
 </head>
 <body>
   <main class="chart-card">
-    <div id="chart" class="chart" aria-live="off"></div>
+    <div id="chart" class="chart"></div>
+    <div id="party-tooltip" class="party-tooltip" role="tooltip" hidden>
+      <div class="tooltip-heading"></div>
+      <div class="tooltip-row">
+        <span class="tooltip-year current-year">2022</span>
+        <strong class="share-current"></strong>
+        <span class="votes-current"></span>
+      </div>
+      <div class="tooltip-row">
+        <span class="tooltip-year previous-year">2017</span>
+        <strong class="share-previous"></strong>
+        <span class="votes-previous"></span>
+      </div>
+      <div class="tooltip-change"></div>
+    </div>
+    <p class="interaction-hint">Für Details über eine Partei fahren oder sie antippen.</p>
     <div class="actions">
       <details class="data-details">
         <summary>Datentabelle</summary>
@@ -86,6 +144,7 @@ THIS SOFTWARE.
   anteil_2017: Number(row.anteil_2017),
 }));
 const format = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const formatVotes = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 const percentage = value => `${format.format(Number(value))} %`;
 const signed = value => {
   const n = Number(value);
@@ -108,7 +167,7 @@ function label(parent, text, x, y, { size = 14, weight = 400, fill = colors.text
     .text(text);
 }
 
-function renderChart(node, width, accessibleId = "election-chart") {
+function renderChart(node, width, accessibleId = "election-chart", interactive = false) {
   const compact = width < 615;
   const side = compact ? 12 : 26;
   const plotTop = compact ? 140 : 132;
@@ -119,7 +178,7 @@ function renderChart(node, width, accessibleId = "election-chart") {
   const svg = d3.select(node).selectAll("svg").data([null]).join("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`)
-    .attr("role", "img").attr("aria-labelledby", `${accessibleId}-title ${accessibleId}-description`)
+    .attr("role", interactive ? "group" : "img").attr("aria-labelledby", `${accessibleId}-title ${accessibleId}-description`)
     .attr("font-family", "Arial, Helvetica, sans-serif")
     .attr("font-variant-numeric", "tabular-nums");
   svg.selectAll("*").remove();
@@ -156,11 +215,9 @@ function renderChart(node, width, accessibleId = "election-chart") {
   svg.append("line").attr("x1", side).attr("x2", width - side).attr("y1", 124).attr("y2", 124).attr("stroke", colors.grid);
 
   const maxShare = Math.ceil(d3.max(rows, d => Math.max(d.anteil_2022, d.anteil_2017)) / 10) * 10;
-  if (compact) {
-    renderHorizontal(svg, { width, side, plotTop, plotBottom, maxShare });
-  } else {
-    renderColumns(svg, { width, side, plotTop, plotBottom, maxShare });
-  }
+  const layout = { width, side, plotTop, plotBottom, maxShare, interactive };
+  const groups = compact ? renderHorizontal(svg, layout) : renderColumns(svg, layout);
+  if (interactive) enablePartyDetails(groups);
 
   const sourceY = compact ? plotBottom + 44 : plotBottom + 90;
   if (compact) {
@@ -178,7 +235,7 @@ function titleFor(group) {
   group.append("title").text(d => `${d.partei}: 2017 ${percentage(d.anzeige_2017)}, 2022 ${percentage(d.anzeige_2022)}, ${signed(d.anzeige_pp)} Prozentpunkte`);
 }
 
-function renderColumns(svg, { width, side, plotTop, plotBottom, maxShare }) {
+function renderColumns(svg, { width, side, plotTop, plotBottom, maxShare, interactive }) {
   const x = d3.scaleBand().domain(rows.map(d => d.partei)).range([side + 34, width - side]).paddingInner(0.17).paddingOuter(0.04);
   const y = d3.scaleLinear().domain([0, maxShare]).range([plotBottom, plotTop]);
   const band = x.bandwidth();
@@ -193,7 +250,13 @@ function renderColumns(svg, { width, side, plotTop, plotBottom, maxShare }) {
 
   const group = svg.append("g").selectAll("g").data(rows, d => d.partei).join("g")
     .attr("transform", d => `translate(${x(d.partei)},0)`);
-  titleFor(group);
+  if (interactive) {
+    group.append("rect").attr("class", "party-hit")
+      .attr("x", -band * 0.06).attr("y", plotTop)
+      .attr("width", band * 1.12).attr("height", plotBottom + 76 - plotTop).attr("rx", 4);
+  } else {
+    titleFor(group);
+  }
   group.append("rect").attr("x", (band - barWidth - offset) / 2).attr("y", d => y(d.anteil_2017))
     .attr("width", barWidth).attr("height", d => plotBottom - y(d.anteil_2017)).attr("rx", 2)
     .attr("fill", d => pale(d.farbe)).attr("stroke", d => d3.color(d.farbe).copy({ opacity: 0.7 })).attr("stroke-width", 0.8);
@@ -206,9 +269,10 @@ function renderColumns(svg, { width, side, plotTop, plotBottom, maxShare }) {
     .attr("font-weight", 700).attr("text-anchor", "middle").attr("fill", colors.text).text(d => percentage(d.anzeige_2022));
   group.append("text").attr("x", band / 2).attr("y", plotBottom + 68).attr("font-size", 13)
     .attr("font-weight", 500).attr("text-anchor", "middle").attr("fill", colors.muted).text(d => signed(d.anzeige_pp));
+  return group;
 }
 
-function renderHorizontal(svg, { width, side, plotTop, plotBottom, maxShare }) {
+function renderHorizontal(svg, { width, side, plotTop, plotBottom, maxShare, interactive }) {
   const labelWidth = 72;
   const rightWidth = 69;
   const areaLeft = side + labelWidth;
@@ -224,7 +288,13 @@ function renderHorizontal(svg, { width, side, plotTop, plotBottom, maxShare }) {
     .attr("font-size", 10).attr("fill", colors.muted).text(d => `${d}%`);
   const group = svg.append("g").selectAll("g").data(rows, d => d.partei).join("g")
     .attr("transform", d => `translate(0,${y(d.partei)})`);
-  titleFor(group);
+  if (interactive) {
+    group.append("rect").attr("class", "party-hit")
+      .attr("x", side - 5).attr("y", -5).attr("width", width - 2 * side + 10)
+      .attr("height", band + 10).attr("rx", 4);
+  } else {
+    titleFor(group);
+  }
   group.append("text").attr("x", side).attr("y", band / 2 + 5).attr("font-size", 13)
     .attr("font-weight", 700).attr("fill", colors.text).text(d => d.partei);
   group.append("rect").attr("x", areaLeft).attr("y", band / 2 - 12)
@@ -237,6 +307,7 @@ function renderHorizontal(svg, { width, side, plotTop, plotBottom, maxShare }) {
     .attr("font-weight", 700).attr("text-anchor", "end").attr("fill", colors.text).text(d => percentage(d.anzeige_2022));
   group.append("text").attr("x", width - side).attr("y", band / 2 + 17).attr("font-size", 11)
     .attr("text-anchor", "end").attr("fill", colors.muted).text(d => `${signed(d.anzeige_pp)} PP`);
+  return group;
 }
 
 function renderTable() {
@@ -252,7 +323,123 @@ function renderTable() {
 }
 
 const container = document.getElementById("chart");
-const update = () => renderChart(container, Math.max(280, Math.floor(container.getBoundingClientRect().width)));
+const tooltip = d3.select("#party-tooltip");
+let activeGroup = null;
+let pinned = false;
+
+function partyDescription(row) {
+  return `${row.partei}. 2022: ${percentage(row.anzeige_2022)}, ${formatVotes.format(row.stimmen_2022)} Stimmen. 2017: ${percentage(row.anzeige_2017)}, ${formatVotes.format(row.stimmen_2017)} Stimmen. Veränderung ${signed(row.anzeige_pp)} Prozentpunkte.`;
+}
+
+function positionTooltip(group, pointerY) {
+  const box = group.querySelector(".party-hit").getBoundingClientRect();
+  const panel = tooltip.node();
+  const margin = 12;
+  const gap = 10;
+  const panelWidth = panel.offsetWidth;
+  const panelHeight = panel.offsetHeight;
+  const clamp = (value, max) => Math.max(margin, Math.min(value, max - margin));
+
+  let left;
+  let top;
+  if (box.width >= container.getBoundingClientRect().width * 0.7) {
+    left = box.left + (box.width - panelWidth) / 2;
+    top = box.bottom + gap + panelHeight <= window.innerHeight - margin
+      ? box.bottom + gap : box.top - panelHeight - gap;
+  } else {
+    left = box.right + gap + panelWidth <= window.innerWidth - margin
+      ? box.right + gap : box.left - panelWidth - gap;
+    top = pointerY ?? box.top + box.height / 2 - panelHeight / 2;
+  }
+  tooltip.style("left", `${clamp(left, window.innerWidth - panelWidth)}px`)
+    .style("top", `${clamp(top, window.innerHeight - panelHeight)}px`);
+}
+
+function showParty(group, row, { pin = false, pointerY } = {}) {
+  activeGroup = group;
+  pinned = pin;
+  d3.select(container).selectAll(".party-group")
+    .classed("is-active", function () { return this === group; })
+    .classed("is-muted", function () { return this !== group; })
+    .attr("aria-expanded", function () { return String(this === group); });
+  tooltip
+    .style("--party-color", row.farbe)
+    .style("--previous-color", pale(row.farbe));
+  tooltip.select(".tooltip-heading").text(row.partei);
+  tooltip.select(".share-current").text(percentage(row.anzeige_2022));
+  tooltip.select(".votes-current").text(`${formatVotes.format(row.stimmen_2022)} Stimmen`);
+  tooltip.select(".share-previous").text(percentage(row.anzeige_2017));
+  tooltip.select(".votes-previous").text(`${formatVotes.format(row.stimmen_2017)} Stimmen`);
+  tooltip.select(".tooltip-change").text(`${signed(row.anzeige_pp)} Prozentpunkte gegenüber 2017`);
+  tooltip.property("hidden", false);
+  positionTooltip(group, pointerY);
+}
+
+function hideParty() {
+  activeGroup = null;
+  pinned = false;
+  d3.select(container).selectAll(".party-group")
+    .classed("is-active", false).classed("is-muted", false)
+    .attr("aria-expanded", "false");
+  tooltip.property("hidden", true);
+}
+
+function toggleParty(group, row) {
+  if (activeGroup === group && pinned) hideParty();
+  else showParty(group, row, { pin: true });
+}
+
+function enablePartyDetails(groups) {
+  groups.attr("class", "party-group")
+    .attr("tabindex", 0).attr("role", "button")
+    .attr("aria-label", partyDescription)
+    .attr("aria-expanded", "false").attr("aria-controls", "party-tooltip")
+    .on("pointerenter", function (event, row) {
+      if (event.pointerType === "mouse" && !(pinned && activeGroup === this)) {
+        showParty(this, row, { pointerY: event.clientY });
+      }
+    })
+    .on("pointerleave", function () {
+      if (activeGroup === this && !pinned && !this.matches(":focus-visible")) hideParty();
+    })
+    .on("focus", function (event, row) {
+      if (this.matches(":focus-visible")) showParty(this, row);
+    })
+    .on("blur", function () {
+      if (activeGroup === this) hideParty();
+    })
+    .on("click", function (event, row) {
+      toggleParty(this, row);
+    })
+    .on("keydown", function (event, row) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleParty(this, row);
+      }
+    });
+}
+
+document.addEventListener("pointerdown", event => {
+  if (activeGroup && !event.target.closest(".party-group")) hideParty();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") hideParty();
+});
+window.addEventListener("scroll", () => {
+  if (!activeGroup) return;
+  const box = activeGroup.querySelector(".party-hit").getBoundingClientRect();
+  if (box.bottom <= 0 || box.top >= window.innerHeight) hideParty();
+  else positionTooltip(activeGroup);
+}, { passive: true });
+
+let renderedWidth;
+const update = () => {
+  const width = Math.max(280, Math.floor(container.getBoundingClientRect().width));
+  if (width === renderedWidth) return;
+  hideParty();
+  renderChart(container, width, "election-chart", true);
+  renderedWidth = width;
+};
 update();
 new ResizeObserver(update).observe(container);
 renderTable();
