@@ -115,7 +115,7 @@ function renderChart(node, width, accessibleId = "election-chart") {
   const plotHeight = compact ? 8 * 49 : 280;
   const plotBottom = plotTop + plotHeight;
   const height = plotBottom + (compact ? 96 : 115);
-  const subtitle = `${electionData.stimmenart}, ${electionData.status.toLowerCase()}`;
+  const subtitle = `${electionData.stimmenart}, ${electionData.status.replace(/^./, initial => initial.toLowerCase())}`;
   const svg = d3.select(node).selectAll("svg").data([null]).join("svg")
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`)
